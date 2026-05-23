@@ -1,0 +1,63 @@
+import { RouterProvider } from 'react-router-dom'
+import router from './routes'
+import { useEffect, useState } from 'react'
+import { useAuthStore } from './store/useAuthStore'
+import { initSocket } from './services/socket'
+import { getAuthAPI } from './services/api'
+import LoadingSpinner from './components/shared/LoadingSpinner'
+import IOSInstallPrompt from './components/shared/IOSInstallPrompt'
+
+function App() {
+  const { setUser, setToken, token } = useAuthStore()
+  const [isHydrating, setIsHydrating] = useState(true)
+
+  useEffect(() => {
+    /**
+     * Auto-login: Restaurar sesión desde localStorage
+     * Se ejecuta una sola vez al montar la app
+     */
+    const restoreSession = async () => {
+      try {
+        const storedToken = localStorage.getItem('auth_token')
+        
+        if (storedToken) {
+          const authAPI = getAuthAPI()
+          try {
+            const response = await authAPI.get('/auth/me')
+            const userData = response.data
+
+            setToken(storedToken)
+            setUser(userData)
+
+            initSocket()
+          } catch (error) {
+            console.log('Token inválido, limpiando sesión')
+            localStorage.removeItem('auth_token')
+            localStorage.removeItem('auth_user')
+            const { logout } = useAuthStore.getState()
+            logout()
+          }
+        }
+      } catch (error) {
+        console.error('Error restaurando sesión:', error)
+      } finally {
+        setIsHydrating(false)
+      }
+    }
+
+    restoreSession()
+  }, [setUser, setToken])
+
+  if (isHydrating) {
+    return <LoadingSpinner fullPage text="Cargando DungeonAssistant..." size={72} />
+  }
+
+  return (
+    <>
+      <RouterProvider router={router} />
+      <IOSInstallPrompt />
+    </>
+  )
+}
+
+export default App
